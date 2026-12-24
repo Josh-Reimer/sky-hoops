@@ -1,5 +1,7 @@
 using System.IO;
+using System.Linq;
 using UnityEditor;
+using UnityEditor.Android;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
@@ -49,6 +51,21 @@ namespace SkyHoops.EditorTools
             if (report.summary.result != BuildResult.Succeeded)
                 throw new BuildFailedException("Android build failed; see the errors above.");
             Debug.Log("Built " + Path.GetFullPath(path));
+        }
+    }
+
+    /// <summary>
+    /// Debug builds list the network addresses of the computer that made them. Leave those out, because the APK is public.
+    /// The editor can still find a running game on the same network, or be given its address.
+    /// </summary>
+    class RemoveBuilderAddresses : IPostGenerateGradleAndroidProject
+    {
+        public int callbackOrder => 0;
+
+        public void OnPostGenerateGradleAndroidProject(string path)
+        {
+            foreach (string file in Directory.GetFiles(path, "boot.config", SearchOption.AllDirectories))
+                File.WriteAllLines(file, File.ReadAllLines(file).Where(line => !line.StartsWith("player-connection-ip=")));
         }
     }
 }
