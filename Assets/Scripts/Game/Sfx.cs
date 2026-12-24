@@ -2,60 +2,89 @@ using UnityEngine;
 
 namespace SkyHoops
 {
-    /// <summary>Synthesised sound effects, created once at start-up.</summary>
+    /// <summary>Plays the sounds, which are generated once at start-up.</summary>
     public class Sfx
     {
-        const int Rate = 22050;
-        readonly AudioSource engine, effects;
-        readonly AudioClip chime, goldChime, miss, crash;
+        readonly AudioSource engine, wind, effects, tuned, guns;
+        readonly AudioClip gun, pop, chime, gold, streakUp, miss, crash, warning, click, start, gameOver, record;
+        float engineLevel, windLevel, throttle = 1f;
 
         public Sfx(GameObject host)
         {
-            engine = host.AddComponent<AudioSource>();
-            effects = host.AddComponent<AudioSource>();
-            engine.spatialBlend = effects.spatialBlend = 0f;
+            engine = Source(host);
+            wind = Source(host);
+            effects = Source(host);
+            tuned = Source(host); // pitch is per source, so hoops and guns get their own
+            guns = Source(host);
 
-            var random = new System.Random(1);
-            float Noise() => (float)random.NextDouble() * 2f - 1f;
-            float Tone(float hz, float t) => Mathf.Sin(2f * Mathf.PI * hz * t);
-
-            // Whole numbers of cycles in one second, so the loop has no click.
-            engine.clip = Make("Engine", 1f, t =>
-                (Tone(62, t) * .45f + Tone(124, t) * .28f + Tone(186, t) * .16f + Tone(310, t) * .07f) * (.75f + .25f * Tone(31, t)));
-            engine.loop = true;
-            engine.volume = 0f;
-            engine.Play();
-
-            chime = Make("Chime", .55f, t => (Tone(880, t) * Decay(t, 7f) + (t > .08f ? Tone(1318.5f, t) * Decay(t - .08f, 6f) : 0f)) * .4f);
-            goldChime = Make("Gold", .8f, t => (Tone(1046.5f, t) * Decay(t, 7f) + (t > .08f ? Tone(1318.5f, t) * Decay(t - .08f, 6f) : 0f)
-                + (t > .16f ? Tone(1568f, t) * Decay(t - .16f, 5f) : 0f)) * .33f);
-            miss = Make("Miss", .45f, t => (Tone(196, t) + Tone(147, t)) * .35f * Decay(t, 5f));
-            float low = 0f;
-            crash = Make("Crash", 1.1f, t => (low = low * .8f + Noise() * .2f) * 1.8f * Decay(t, 3.5f));
+            Loop(engine, "Engine", Sounds.Engine());
+            Loop(wind, "Wind", Sounds.Wind());
+            gun = Clip("Gun", Sounds.Gun());
+            pop = Clip("Pop", Sounds.Pop());
+            chime = Clip("Chime", Sounds.Chime());
+            gold = Clip("Gold", Sounds.GoldChime());
+            streakUp = Clip("Streak", Sounds.StreakUp());
+            miss = Clip("Miss", Sounds.Miss());
+            crash = Clip("Crash", Sounds.Crash());
+            warning = Clip("Warning", Sounds.Warning());
+            click = Clip("Click", Sounds.Click());
+            start = Clip("Start", Sounds.Start());
+            gameOver = Clip("Game Over", Sounds.GameOver());
+            record = Clip("Record", Sounds.Record());
         }
 
-        public void Hoop(bool gold, int streak)
+        public void Gun()
         {
-            effects.pitch = 1f + Mathf.Min(streak, 10) * .03f; // rises with the streak
-            effects.PlayOneShot(gold ? goldChime : chime, .7f);
+            guns.pitch = Random.Range(.93f, 1.07f);
+            guns.PlayOneShot(gun, .5f);
         }
 
-        public void Miss() { effects.pitch = 1f; effects.PlayOneShot(miss, .8f); }
-        public void Crash() { effects.pitch = 1f; effects.PlayOneShot(crash); }
-
-        public void Engine(float speed, float pitch, float volume)
+        public void Hoop(bool isGold, int streak)
         {
-            engine.pitch = Mathf.Lerp(.85f, 1.35f, (speed - 34f) / 26f) + pitch * .003f;
-            engine.volume = volume;
+            tuned.pitch = 1f + Mathf.Min(streak, 10) * .03f; // rises with the streak
+            tuned.PlayOneShot(isGold ? gold : chime, .7f);
         }
 
-        static float Decay(float t, float rate) => Mathf.Min(1f, t * 200f) * Mathf.Exp(-t * rate);
+        public void Pop() => effects.PlayOneShot(pop, 1f);
+        public void StreakUp() => effects.PlayOneShot(streakUp, .55f);
+        public void Miss() => effects.PlayOneShot(miss, .7f);
+        public void Crash() => effects.PlayOneShot(crash, 1f);
+        public void Warning() => effects.PlayOneShot(warning, .6f);
+        public void Click() => effects.PlayOneShot(click, .7f);
+        public void Start() => effects.PlayOneShot(start, .6f);
+        public void GameOver(bool isRecord) => effects.PlayOneShot(isRecord ? record : gameOver, .7f);
 
-        static AudioClip Make(string name, float seconds, System.Func<float, float> wave)
+        /// <summary>The engine strains in a climb and races in a dive, when the wind also picks up.</summary>
+        public void Engine(FlightModel f, float volume, float dt)
         {
-            var data = new float[(int)(Rate * seconds)];
-            for (int i = 0; i < data.Length; i++) data[i] = Mathf.Clamp(wave(i / (float)Rate), -1f, 1f);
-            var clip = AudioClip.Create(name, data.Length, 1, Rate, false);
+            float pace = Mathf.InverseLerp(34f, 60f, f.Speed), climb = f.Pitch / FlightModel.MaxPitch;
+            throttle = FlightModel.Damp(throttle, Mathf.Lerp(.95f, 1.4f, pace) - climb * .16f + Mathf.Abs(f.Roll) * .0008f, 5f, dt);
+            engineLevel = FlightModel.Damp(engineLevel, volume * (1f + .2f * climb), 8f, dt);
+            windLevel = FlightModel.Damp(windLevel, volume * (.22f + .25f * pace + .45f * Mathf.Max(0f, -climb)), 6f, dt);
+            engine.pitch = throttle;
+            engine.volume = engineLevel;
+            wind.volume = windLevel;
+        }
+
+        static AudioSource Source(GameObject host)
+        {
+            var s = host.AddComponent<AudioSource>();
+            s.playOnAwake = false;
+            s.spatialBlend = 0f;
+            return s;
+        }
+
+        static void Loop(AudioSource source, string name, float[] data)
+        {
+            source.clip = Clip(name, data);
+            source.loop = true;
+            source.volume = 0f;
+            source.Play();
+        }
+
+        static AudioClip Clip(string name, float[] data)
+        {
+            var clip = AudioClip.Create(name, data.Length, 1, Sounds.Rate, false);
             clip.SetData(data, 0);
             return clip;
         }

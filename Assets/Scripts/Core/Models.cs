@@ -49,6 +49,13 @@ namespace SkyHoops
                 mb.Box(new Vector3(side * .75f, -.75f, .95f), new Vector3(.08f, .7f, .16f), Steel);
                 mb.Ellipsoid(new Vector3(side * .8f, -1.12f, .95f), new Vector3(.15f, .24f, .42f), 8, 6, White, true);
             }
+            for (int side = -1; side <= 1; side += 2) // wing guns
+                mb.Loft(new List<Ring>
+                {
+                    MeshBuilder.Ellipse(new Vector3(side * 1.9f, -.02f, .7f), Vector3.right, Vector3.up, .1f, .1f, 8, Dark),
+                    MeshBuilder.Ellipse(new Vector3(side * 1.9f, -.02f, 1.3f), Vector3.right, Vector3.up, .055f, .055f, 8, Steel),
+                    MeshBuilder.Ellipse(new Vector3(side * 1.9f, -.02f, 1.75f), Vector3.right, Vector3.up, .055f, .055f, 8, Steel)
+                }, false);
             mb.Loft(new List<Ring>
             {
                 Airfoil(new Vector3(0, .3f, -3.05f), Vector3.right, 1.25f, .06f, Red),
@@ -106,6 +113,60 @@ namespace SkyHoops
                 rings.Add(MeshBuilder.Ellipse(radial * 1.07f, radial, Vector3.forward, .07f, .07f, 8, color));
             }
             mb.Loft(rings, true, true);
+            return mb;
+        }
+
+        // ---------------------------------------------------------------- balloons and bullets
+
+        /// <summary>Balloon of radius 1 with a white band, a knot and a string.</summary>
+        public static MeshBuilder Balloon()
+        {
+            Color32 skin = new Color32(255, 255, 255, 255), band = new Color32(150, 150, 150, 255);
+            var mb = new MeshBuilder();
+            var rings = new List<Ring>();
+            const int stacks = 16;
+            for (int i = 0; i <= stacks; i++)
+            {
+                float a = Mathf.PI * (i / (float)stacks - .5f);
+                float r = Mathf.Max(Mathf.Cos(a), .001f), y = Mathf.Sin(a);
+                if (y < 0f) { y *= 1.22f; r *= 1f + y * .12f; } // tapers towards the knot
+                rings.Add(MeshBuilder.Ellipse(new Vector3(0, y, 0), Vector3.right, Vector3.forward, r, r, 20,
+                    i == 8 || i == 9 ? band : skin));
+            }
+            mb.Loft(rings, true);
+            mb.Lathe(new Vector3(0, -1.36f, 0), new[] { new Vector2(.13f, 0), new Vector2(.03f, .16f) }, 10, skin, false);
+            mb.Box(new Vector3(0, -2.05f, 0), new Vector3(.025f, 1.4f, .025f), band);
+            return mb;
+        }
+
+        /// <summary>Curled scrap of rubber, visible from both sides.</summary>
+        public static MeshBuilder BalloonScrap()
+        {
+            var mb = new MeshBuilder();
+            Vector3 a = new Vector3(-.8f, 0, -.5f), b = new Vector3(.9f, .1f, -.3f), c = new Vector3(.1f, .5f, .9f);
+            foreach (Vector3 face in new[] { Vector3.up, Vector3.down })
+                mb.Triangle(a, b, c, face, new Color32(255, 255, 255, 255));
+            return mb;
+        }
+
+        public const float TracerLength = 5f;
+
+        /// <summary>Streak of light trailing behind a bullet at the origin.</summary>
+        public static MeshBuilder Tracer()
+        {
+            var mb = new MeshBuilder();
+            mb.Box(new Vector3(0, 0, -TracerLength * .5f), new Vector3(.24f, .24f, TracerLength), new Color32(255, 255, 255, 255));
+            return mb;
+        }
+
+        /// <summary>Four-pointed star that flares forward.</summary>
+        public static MeshBuilder MuzzleFlash()
+        {
+            var mb = new MeshBuilder();
+            Color32 white = new Color32(255, 255, 255, 255);
+            mb.Ellipsoid(new Vector3(0, 0, .5f), new Vector3(.2f, .2f, .75f), 8, 6, white, true);
+            mb.Box(new Vector3(0, 0, .15f), new Vector3(.95f, .1f, .12f), white);
+            mb.Box(new Vector3(0, 0, .15f), new Vector3(.1f, .95f, .12f), white);
             return mb;
         }
 

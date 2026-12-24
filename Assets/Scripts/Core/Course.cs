@@ -9,6 +9,8 @@ namespace SkyHoops
         public float Radius;
         public float Heading;    // yaw of the leg that leads to this hoop
         public bool Gold;        // worth extra
+        public bool Guarded;     // a balloon floats on the way to this hoop
+        public Vector3 Balloon;
     }
 
     public enum Crossing { None, Through, Missed }
@@ -17,7 +19,9 @@ namespace SkyHoops
     public class Course
     {
         public const float MinAltitude = 75f, MaxAltitude = 205f;
+        public const float BalloonRadius = 5.5f;
         const float RampHoops = 45f;
+        const int FirstBalloon = 3;
 
         readonly System.Random random;
         int index;
@@ -39,6 +43,7 @@ namespace SkyHoops
         public Hoop Next()
         {
             float d = Difficulty(index);
+            bool settled = straight == 0;
             float maxTurn = straight > 0 ? 6f : Mathf.Lerp(16f, 52f, d);
             float maxClimb = straight > 0 ? 3f : Mathf.Lerp(7f, 17f, d);
             if (straight > 0) straight--;
@@ -62,6 +67,16 @@ namespace SkyHoops
                 Heading = heading,
                 Gold = index % 5 == 4
             };
+            // Every third leg has a balloon, and later on many of the others do too. It sits beside the
+            // straight line to the hoop, so the player has to aim at it.
+            if (settled && index >= FirstBalloon && (index % 3 == 0 || random.NextDouble() < d * .45f))
+            {
+                float angle = Range(0f, 2f * Mathf.PI), offset = Range(8f, 14f);
+                Vector3 side = new Vector3(Mathf.Cos(heading * Mathf.Deg2Rad), 0, -Mathf.Sin(heading * Mathf.Deg2Rad));
+                hoop.Guarded = true;
+                hoop.Balloon = Vector3.Lerp(last.Position, position, .65f)
+                    + side * (Mathf.Cos(angle) * offset) + Vector3.up * (Mathf.Sin(angle) * offset * .7f);
+            }
             index++;
             last = hoop;
             return hoop;

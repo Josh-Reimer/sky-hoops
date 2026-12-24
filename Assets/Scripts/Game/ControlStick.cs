@@ -4,7 +4,8 @@ namespace SkyHoops
 {
     /// <summary>
     /// The 3D control stick at the bottom centre of the screen. Dragging down pulls it back towards
-    /// the pilot, dragging up pushes it away. A second camera draws it on top of the world.
+    /// the pilot, dragging up pushes it away. A drag can start on the stick or anywhere else on the screen.
+    /// Also reads the trigger. A second camera draws the stick on top of the world.
     /// </summary>
     public class ControlStick
     {
@@ -14,6 +15,8 @@ namespace SkyHoops
 
         /// <summary>-1..1 each. x: right is positive. y: pushed forward is positive, pulled back is negative.</summary>
         public Vector2 Value { get; private set; }
+        /// <summary>The fire button is down, or a second finger is anywhere on the screen.</summary>
+        public bool Trigger { get; private set; }
         public bool Held => finger != None;
 
         const int None = -1, Mouse = -2;
@@ -21,12 +24,14 @@ namespace SkyHoops
         Vector2 grabPoint, raw, tilt, tiltVelocity;
         int width, height;
 
+        readonly System.Func<Vector2, bool> onFireButton;
         readonly Camera camera;
         readonly Transform handle;
         readonly Transform[] boot = new Transform[Models.BootFolds];
 
-        public ControlStick(Transform parent, Camera world)
+        public ControlStick(Transform parent, Camera world, System.Func<Vector2, bool> onFireButton)
         {
+            this.onFireButton = onFireButton;
             world.cullingMask &= ~(1 << Layer);
 
             var root = new GameObject("Control Stick").transform;
@@ -56,6 +61,7 @@ namespace SkyHoops
         {
             finger = None;
             raw = Value = Vector2.zero;
+            Trigger = false;
         }
 
         /// <param name="demo">When set, the stick is moved by this value and ignores touches.</param>
@@ -66,6 +72,7 @@ namespace SkyHoops
             if (demo.HasValue)
             {
                 finger = None;
+                Trigger = false;
                 raw = Vector2.ClampMagnitude(demo.Value, 1f);
             }
             else ReadInput();
@@ -109,22 +116,25 @@ namespace SkyHoops
         void ReadInput()
         {
             bool found = false;
+            Trigger = false;
             for (int i = 0; i < Input.touchCount; i++)
             {
                 Touch t = Input.GetTouch(i);
                 bool ended = t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled;
-                if (finger == None && t.phase == TouchPhase.Began && camera.pixelRect.Contains(t.position))
+                if (finger == None && t.phase == TouchPhase.Began && !onFireButton(t.position))
                     Grab(t.fingerId, t.position);
                 if (t.fingerId == finger && !ended)
                 {
                     found = true;
                     Drag(t.position);
                 }
+                else if (!ended) Trigger = true;
             }
 
 #if UNITY_EDITOR || UNITY_STANDALONE
-            if (finger == None && Input.GetMouseButtonDown(0) && camera.pixelRect.Contains(Input.mousePosition))
+            if (finger == None && Input.GetMouseButtonDown(0) && !onFireButton(Input.mousePosition))
                 Grab(Mouse, Input.mousePosition);
+            if (Input.GetMouseButton(0) && finger == None && Input.touchCount == 0 || Input.GetMouseButton(1) || Input.GetKey(KeyCode.Space)) Trigger = true;
             if (finger == Mouse && Input.GetMouseButton(0))
             {
                 found = true;

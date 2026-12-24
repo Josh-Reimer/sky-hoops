@@ -6,8 +6,9 @@ namespace SkyHoops
     /// <summary>All on-screen text and buttons. Text only changes when its value does, to avoid per-frame garbage.</summary>
     public class Hud
     {
-        readonly RectTransform canvas, safe, arrow, pauseButton, pitchButton;
+        readonly RectTransform canvas, safe, arrow, pauseButton, pitchButton, fireButton, sight;
         readonly Text score, streak, title, subtitle, pitchLabel, flash;
+        readonly RawImage fireDisc, sightImage;
         readonly GameObject menu;
         readonly RawImage[] lives;
         readonly Font font;
@@ -41,6 +42,19 @@ namespace SkyHoops
             Texture2D bars = Shape((x, y) => Mathf.Abs(y) < .75f && Mathf.Abs(Mathf.Abs(x) - .4f) < .2f);
             pauseButton = Picture("Pause", safe, bars, topRight, new Vector2(-90, -80), 64).rectTransform;
 
+            fireDisc = Picture("Fire", safe, disc, new Vector2(1, 0), new Vector2(-190, 190), 250);
+            fireButton = fireDisc.rectTransform;
+            Label("Fire Label", fireButton, middle, Vector2.zero, new Vector2(250, 100), 56, TextAnchor.MiddleCenter).text = "FIRE";
+
+            // Ring with four ticks.
+            Texture2D cross = Shape((x, y) =>
+            {
+                float r = Mathf.Sqrt(x * x + y * y);
+                return r > .58f && r < .70f || r > .42f && r < .95f && Mathf.Min(Mathf.Abs(x), Mathf.Abs(y)) < .06f;
+            });
+            sightImage = Picture("Gun Sight", canvas, cross, middle, Vector2.zero, 120);
+            sight = sightImage.rectTransform;
+
             Texture2D triangle = Shape((x, y) => y > -.8f && Mathf.Abs(x) < (.9f - y) * .48f);
             RawImage pointer = Picture("Hoop Arrow", canvas, triangle, middle, Vector2.zero, 84);
             pointer.color = new Color(1f, .5f, .12f);
@@ -56,6 +70,7 @@ namespace SkyHoops
             pitchButton.gameObject.AddComponent<Image>().color = new Color(.06f, .13f, .24f, .72f);
             pitchLabel = Label("Label", pitchButton, middle, Vector2.zero, new Vector2(460, 120), 36, TextAnchor.MiddleCenter);
             ShowArrow(null);
+            ShowSight(null, false);
         }
 
         // ---- state
@@ -81,7 +96,26 @@ namespace SkyHoops
 
         public void HideMenu() => menu.SetActive(false);
 
-        public void SetPlaying(bool playing) => pauseButton.gameObject.SetActive(playing);
+        public void SetPlaying(bool playing)
+        {
+            pauseButton.gameObject.SetActive(playing);
+            fireButton.gameObject.SetActive(playing);
+            if (!playing) ShowSight(null, false);
+        }
+
+        public void SetFiring(bool firing) =>
+            fireDisc.color = firing ? new Color(1f, .45f, .2f, .85f) : new Color(.85f, .16f, .14f, .55f);
+
+        /// <summary>Marks where the guns point. Turns red when a balloon is in reach of them.</summary>
+        public void ShowSight(Vector3? viewport, bool locked)
+        {
+            bool show = viewport.HasValue && viewport.Value.z > 0f;
+            sightImage.enabled = show;
+            if (!show) return;
+            sight.anchoredPosition = Vector2.Scale(new Vector2(viewport.Value.x - .5f, viewport.Value.y - .5f), canvas.rect.size);
+            sightImage.color = locked ? new Color(1f, .2f, .15f) : new Color(1f, 1f, 1f, .7f);
+            sight.localScale = Vector3.one * (locked ? .85f : 1f);
+        }
 
         public void SetScoreVisible(bool visible)
         {
@@ -102,6 +136,7 @@ namespace SkyHoops
         public void ClearFlash() { flashTime = 0f; flash.enabled = false; }
 
         public bool HitPause(Vector2 p) => Hit(pauseButton, p, 50f);
+        public bool HitFire(Vector2 p) => Hit(fireButton, p, 25f);
         public bool HitPitch(Vector2 p) => Hit(pitchButton, p, 10f);
 
         static bool Hit(RectTransform r, Vector2 screen, float margin)
